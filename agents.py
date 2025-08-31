@@ -52,6 +52,7 @@ def weather_agent(state: State) -> State:
     print(f"[WeatherAgent] Weather for {city}: {weather_str}")
     return state
 
+
 # Agent 4: Restaurants Recommendation Agent
 def restaurants_agent(state: State) -> State:
     """Agent to get restaurant recommendations for the city."""
@@ -60,6 +61,7 @@ def restaurants_agent(state: State) -> State:
     state.restaurant_recs = result
     print(f"[RestaurantsAgent] Restaurants for {city}: {result}")
     return state
+
 
 # Agent 5: Analysis (Supervisor) Agent
 def analysis_agent(state: State) -> State:
