@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>City Info Chatbot</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 600px; margin: 2em auto; background: #f9f9f9; }
+    h1 { text-align: center; }
+    #chat { background: #fff; padding: 1em; border: 1px solid #ccc; height: 300px; overflow-y: auto; margin-bottom: 1em; }
+    .user { color: blue; margin: .5em 0; }
+    .bot { color: green; margin: .5em 0; }
+    #inputBox { width: 100%; padding: .5em; }
+    #sendBtn { padding: .5em 1em; }
+  </style>
+</head>
+<body>
+  <h1>City Information Assistant</h1>
+  <div id="chat"></div>
+  <input type="text" id="inputBox" placeholder="Ask a question about a city..." />
+  <button id="sendBtn">Send</button>
+
+  <script>
+    const apiUrl = "https://vdq3rinoza3rtwmci4aca5htae0pogth.lambda-url.us-east-1.on.aws/";
+    let sessionId = null;
+
+    async function sendMessage() {
+      const inputEl = document.getElementById('inputBox');
+      let question = inputEl.value.trim();
+      if (!question) return;
+      // Display user message
+      appendMessage("user", question);
+      inputEl.value = "";  // clear input
+
+      // Prepare payload
+      let payload = { question: question };
+      if (sessionId) {
+        payload.session_id = sessionId;
+      }
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (response.ok) {
+          sessionId = data.session_id;  // store session for continuity
+          const answer = data.answer;
+          appendMessage("bot", answer);
+        } else {
+          // If error, display it
+          const errorMsg = data.error || "Error: " + response.status;
+          appendMessage("bot", errorMsg);
+        }
+      } catch (err) {
+        console.error("Request failed:", err);
+        appendMessage("bot", "Error connecting to server.");
+      }
+    }
+
+    function appendMessage(sender, text) {
+      const chatDiv = document.getElementById('chat');
+      const messageDiv = document.createElement('div');
+      messageDiv.className = sender;
+      messageDiv.innerText = (sender === "user" ? "You: " : "Assistant: ") + text;
+      chatDiv.appendChild(messageDiv);
+      chatDiv.scrollTop = chatDiv.scrollHeight;  // scroll to bottom
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', sendMessage);
+    document.getElementById('inputBox').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        sendMessage();
+      }
+    });
+  </script>
+</body>
+</html>
