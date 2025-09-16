@@ -6,32 +6,94 @@ from tavily import TavilyClient
 from dotenv import load_dotenv
 load_dotenv()
 
-# Load the local events data into memory at startup
-EVENTS_DB = []
-events_file = os.path.join(os.path.dirname(__file__), 'data', 'eventsDB_data.json')
-if os.path.exists(events_file):
-    with open(events_file, 'r') as f:
-        EVENTS_DB = json.load(f)
+import requests
+import logging
+import time
+import random
+
+# # Load the local events data into memory at startup
+# EVENTS_DB = []
+# events_file = os.path.join(os.path.dirname(__file__), 'data', 'eventsDB_data.json')
+# if os.path.exists(events_file):
+#     with open(events_file, 'r') as f:
+#         EVENTS_DB = json.load(f)
+
+EVENTS_RAG_LAMBDA_URL = os.environ.get("EVENTS_RAG_LAMBDA_URL")
 
 tavily_api = None
 if os.getenv("TAVILY_API_KEY"):
     tavily_api = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
 
-def events_database_tool(city: str) -> str:
+# def events_database_tool(city: str) -> str:
+#     """
+#     Search local EVENTS_DB for upcoming events in the given city.
+#     Returns a formatted string of up to 3 events, or a 'not found' message.
+#     """
+#     # Filter events for the city (case-insensitive match)
+#     results = [evt for evt in EVENTS_DB if evt.get("city", "").lower() == city.lower()]
+#     if not results or len(results) == 0:
+#         return f"No upcoming events found for {city}."
+#     # Sort by date (assuming event_date is in ISO format string)
+#     results.sort(key=lambda evt: evt.get("event_date", ""))
+#     top3 = results[:3]
+#     # Format each event as "Name on Date: Description"
+#     lines = [f"{evt['event_name']} on {evt['event_date']}: {evt['description']}" for evt in top3]
+#     return "\n".join(lines)
+
+def events_database_tool(city: str, date: str = None) -> str:
     """
-    Search local EVENTS_DB for upcoming events in the given city.
+    Search for upcoming events in the given city (and optionally on a specific date) via the external events service (RAG).
     Returns a formatted string of up to 3 events, or a 'not found' message.
     """
-    # Filter events for the city (case-insensitive match)
-    results = [evt for evt in EVENTS_DB if evt.get("city", "").lower() == city.lower()]
-    if not results or len(results) == 0:
-        return f"No upcoming events found for {city}."
-    # Sort by date (assuming event_date is in ISO format string)
-    results.sort(key=lambda evt: evt.get("event_date", ""))
-    top3 = results[:3]
-    # Format each event as "Name on Date: Description"
-    lines = [f"{evt['event_name']} on {evt['event_date']}: {evt['description']}" for evt in top3]
-    return "\n".join(lines)
+    # If RAG endpoint is configured, attempt to fetch events via network
+    if EVENTS_RAG_LAMBDA_URL:
+        try:
+            for attempt in range(3):
+                if attempt > 0:
+                    backoff = 2 ** (attempt - 1)
+                    jitter = random.random() * 0.5
+                    time.sleep(backoff + jitter)
+                payload = {"city": city}
+                if date:
+                    payload["date"] = date
+                    payload["question"] = f"events in {city} on {date}"
+                else:
+                    payload["question"] = f"events in {city}"
+                logging.info(f"Requesting events for {city}{(' on ' + date) if date else ''} (attempt {attempt+1})")
+                response = requests.post(EVENTS_RAG_LAMBDA_URL, json=payload, timeout=(5, 10))
+                if response.status_code == 200:
+                    res_json = response.json()
+                    events_data = res_json.get("events")
+                    if not events_data:
+                        logging.info(f"No events found in response for {city}.")
+                        return f"No upcoming events found for {city}."
+                    if isinstance(events_data, list):
+                        if len(events_data) == 0:
+                            logging.info(f"Empty events list for {city}.")
+                            return f"No upcoming events found for {city}."
+                        try:
+                            events_data.sort(key=lambda evt: evt.get("event_date", ""))
+                        except Exception as e:
+                            logging.warning(f"Failed to sort events list for {city}: {e}")
+                        top_events = events_data[:3]
+                        lines = [f"{evt['event_name']} on {evt['event_date']}: {evt['description']}" for evt in top_events]
+                        events_text = "\n".join(lines)
+                        logging.info(f"Received {len(events_data)} events for {city}, returning {len(top_events)}.")
+                        return events_text
+                    elif isinstance(events_data, str):
+                        logging.info(f"Received events text for {city}: {events_data[:60]}...")
+                        return events_data
+                    else:
+                        logging.warning(f"Unexpected format in events response for {city}: {type(events_data)}")
+                        return f"No upcoming events found for {city}."
+                else:
+                    logging.warning(f"Attempt {attempt+1} got HTTP {response.status_code} from RAG service for {city}.")
+                    continue
+        except Exception as e:
+            logging.error(f"Error fetching events for {city}: {e}")
+        logging.warning(f"Network events fetch failed for {city}, falling back to local data.")
+    # If all attempts failed:
+    return f"No upcoming events found for {city}."
 
 def search_tool(city: str) -> str:
     """

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 @dataclass
 class State:
     city: str
+    date: str = ""  # date for events query (YYYY-MM-DD)
     events_result: str = ""       # events info (from local DB or search)
     weather_info: str = ""        # weather description
     restaurant_recs: str = ""     # restaurant recommendations

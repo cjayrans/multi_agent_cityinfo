@@ -4,9 +4,10 @@ from state import State
 def events_database_agent(state: State) -> State:
     """Agent to get local events for the city."""
     city = state.city
-    result = events_database_tool(city)
+    date = getattr(state, "date", "")
+    result = events_database_tool(city, date)
     state.events_result = result
-    print(f"[EventsDatabaseAgent] Events for {city}: {result}")
+    print(f"[EventsDatabaseAgent] Events for {city}{(' on ' + date) if date else ''}: {result}")
     return state
 
 # Agent 2: Online Search Agent (if local events not found)
@@ -72,7 +73,10 @@ def analysis_agent(state: State) -> State:
     restaurants = state.restaurant_recs or "No restaurant info."
     # Construct a prompt for the model to produce a comprehensive answer.
     # We explicitly mention the user's original question (including "what should I wear").
-    user_question = f"What’s happening in {city} and what should I wear?"
+    if state.date:
+        user_question = f"What’s happening in {city} on {state.date} and what should I wear?"
+    else:
+        user_question = f"What’s happening in {city} and what should I wear?"
     prompt = (
         f"You are an assistant compiling information for the city {city}.\n"
         f"Events:\n{events}\n\n"
